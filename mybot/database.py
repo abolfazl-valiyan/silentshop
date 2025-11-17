@@ -153,7 +153,6 @@ class Database:
         self.cursor.execute("SELECT * FROM products WHERE category = ?", (category,))
         return self.cursor.fetchall()
 
-    # مدیریت سبد خرید
     def add_to_cart(self, user_id, product_id, quantity=1):
         self.cursor.execute("""
             INSERT INTO cart (user_id, product_id, quantity) VALUES (?, ?, ?)

@@ -11,16 +11,16 @@ class AdminHandler:
         self.admin_states = {}
         self.register_handlers()
 
-    def is_admin(self, user_id):
-        return int(user_id) in Config.ADMINS
+    # def is_admin(self, user_id):
+    #     return int(user_id) in Config.ADMINS
 
     def register_handlers(self):
 
         @self.bot.message_handler(commands=['admin'])
         def admin_panel(message):
-            if not self.is_admin(message.from_user.id):
-                self.bot.send_message(message.chat.id, "❌ شما دسترسی ادمین ندارید!")
-                return
+            # if not self.is_admin(message.from_user.id):
+            #     self.bot.send_message(message.chat.id, "❌ شما دسترسی ادمین ندارید!")
+            #     return
 
             markup = types.ReplyKeyboardMarkup(resize_keyboard=True)
             markup.add(
@@ -30,19 +30,34 @@ class AdminHandler:
                 types.KeyboardButton("📢 افزودن اعلامیه"),
                 types.KeyboardButton("📂 دریافت فایل خریدها"),
                 types.KeyboardButton("📊 مشاهده نمودار خرید ماهیانه"),
-                types.KeyboardButton("🔙 خروج از پنل")
             )
             self.bot.send_message(
                 message.chat.id,
                 "✅ خوش آمدید ادمین عزیز!\nلطفاً یکی از گزینه‌های زیر را انتخاب کنید:",
                 reply_markup=markup
             )
+        @self.bot.message_handler(content_types=['photo'])
+        def photo_handler(message):
+            user_id = message.from_user.id
 
-        # افزودن محصول
+            if user_id not in self.admin_states:
+                return
+
+            step = self.admin_states[user_id]["step"]
+
+            if step == "awaiting_photo":
+                return receive_product_photo(message)
+
+            if step == "editing_photo":
+                return edit_photo(message)
+
+            if step == "announcement_photo":
+                return get_announcement_photo(message)
+
         @self.bot.message_handler(func=lambda m: m.text == "➕ افزودن محصول")
         def add_product_start(message):
-            if not self.is_admin(message.from_user.id):
-                return
+            # if not self.is_admin(message.from_user.id):
+            #     return
             self.admin_states[message.from_user.id] = {"step": "awaiting_photo"}
             self.bot.send_message(message.chat.id, "📸 لطفاً عکس محصول را ارسال کنید.")
 
@@ -114,11 +129,10 @@ class AdminHandler:
             )
             self.bot.answer_callback_query(call.id, "✅ دسته‌بندی ثبت شد!")
 
-        # حذف محصول
         @self.bot.message_handler(func=lambda m: m.text == "❌ حذف محصول")
         def remove_product_start(message):
-            if not self.is_admin(message.from_user.id):
-                return
+            # if not self.is_admin(message.from_user.id):
+            #     return
 
             products = self.db.get_all_products()
             if not products:
@@ -135,18 +149,17 @@ class AdminHandler:
 
         @self.bot.callback_query_handler(func=lambda call: call.data.startswith("delete_"))
         def delete_product(call):
-            if not self.is_admin(call.from_user.id):
-                return
+            # if not self.is_admin(call.from_user.id):
+            #     return
             pid = int(call.data.split("_")[1])
             self.db.delete_product(pid)
             self.bot.answer_callback_query(call.id, "✅ محصول حذف شد.")
             self.bot.send_message(call.message.chat.id, "🗑 محصول با موفقیت حذف شد! 🚀")
 
-        # ویرایش محصول
         @self.bot.message_handler(func=lambda m: m.text == "✏️ ویرایش محصول")
         def edit_product_start(message):
-            if not self.is_admin(message.from_user.id):
-                return
+            # if not self.is_admin(message.from_user.id):
+            #     return
 
             products = self.db.get_all_products()
             if not products:
@@ -163,8 +176,8 @@ class AdminHandler:
 
         @self.bot.callback_query_handler(func=lambda call: call.data.startswith("edit_"))
         def edit_product_select(call):
-            if not self.is_admin(call.from_user.id):
-                return
+            # if not self.is_admin(call.from_user.id):
+            #     return
 
             pid = int(call.data.split("_")[1])
             product = self.db.get_product_by_id(pid)
@@ -178,8 +191,8 @@ class AdminHandler:
 
         @self.bot.message_handler(func=lambda m: m.from_user.id in self.admin_states and self.admin_states[m.from_user.id]["step"] == "editing")
         def edit_product(message):
-            if not self.is_admin(message.from_user.id):
-                return
+            # if not self.is_admin(message.from_user.id):
+            #     return
 
             if message.text == "1":
                 self.admin_states[message.from_user.id]["step"] = "editing_title"
@@ -196,21 +209,18 @@ class AdminHandler:
             else:
                 self.bot.send_message(message.chat.id, "❌ گزینه معتبر نیست.")
 
-        # تغییر عنوان
         @self.bot.message_handler(func=lambda m: m.from_user.id in self.admin_states and self.admin_states[m.from_user.id]["step"] == "editing_title")
         def edit_title(message):
             self.db.update_product_title(self.admin_states[message.from_user.id]["product_id"], message.text)
             self.bot.send_message(message.chat.id, "✅ عنوان با موفقیت تغییر کرد.")
             self.admin_states.pop(message.from_user.id)
 
-        # تغییر توضیحات
         @self.bot.message_handler(func=lambda m: m.from_user.id in self.admin_states and self.admin_states[m.from_user.id]["step"] == "editing_description")
         def edit_description(message):
             self.db.update_product_description(self.admin_states[message.from_user.id]["product_id"], message.text)
             self.bot.send_message(message.chat.id, "✅ توضیحات با موفقیت تغییر کرد.")
             self.admin_states.pop(message.from_user.id)
 
-        # تغییر قیمت
         @self.bot.message_handler(func=lambda m: m.from_user.id in self.admin_states and self.admin_states[m.from_user.id]["step"] == "editing_price")
         def edit_price(message):
             try:
@@ -221,7 +231,6 @@ class AdminHandler:
             except ValueError:
                 self.bot.send_message(message.chat.id, "❌ قیمت باید عدد باشد.")
 
-        # تغییر عکس
         @self.bot.message_handler(
             func=lambda m: m.from_user.id in self.admin_states and self.admin_states[m.from_user.id][
                 "step"] == "editing_photo")
@@ -234,19 +243,17 @@ class AdminHandler:
                 return
 
             photo_id = message.photo[-1].file_id
-            print(f"Photo ID received: {photo_id}")
 
             product_id = self.admin_states[message.from_user.id]["product_id"]
             self.db.update_product_photo(product_id, photo_id)
 
             self.bot.send_message(message.chat.id, "✅ عکس با موفقیت تغییر کرد.")
-            print(f"Product {product_id} photo updated to {photo_id}")
             self.admin_states.pop(message.from_user.id)
 
         @self.bot.message_handler(func=lambda m: m.text == "📢 افزودن اعلامیه")
         def add_announcement_start(message):
-            if not self.is_admin(message.from_user.id):
-                return
+            # if not self.is_admin(message.from_user.id):
+            #     return
             self.bot.send_message(message.chat.id, "لطفاً توضیحات اعلامیه را وارد کنید.")
             self.bot.register_next_step_handler(message, get_announcement_description)
 
@@ -278,8 +285,8 @@ class AdminHandler:
 
         @self.bot.message_handler(func=lambda message: message.text == "📂 دریافت فایل خریدها")
         def send_purchases_excel(message):
-            if not self.is_admin(message.from_user.id):
-                return
+            # if not self.is_admin(message.from_user.id):
+            #     return
 
             file_path = self.db.export_purchases_to_excel()
             if file_path:
